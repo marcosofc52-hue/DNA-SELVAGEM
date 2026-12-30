@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vale dos Magos</title>
+<meta name="claude:search" content="Jogo de magia 3D em primeira pessoa no navegador: ande pelo vale com um cajado, escolha entre quatro magias numa hotbar e derrote gosmas. Controles de toque e teclado.">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{height:100%;margin:0}
+body{background:#1c2348;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+#j{position:relative;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#hud{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;gap:8px;font-weight:700;text-shadow:0 1px 3px #000;pointer-events:none}#regiao{opacity:.9;font-size:.85em;text-align:center}
+#mira{position:absolute;left:50%;top:50%;margin:-14px 0 0 -7px;font-size:22px;pointer-events:none}
+button{font:700 .9rem system-ui;color:#fff;touch-action:manipulation;border:3px solid #0006;border-radius:12px}
+#bar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+#bar button{width:62px;height:58px;opacity:.75}
+#bar button[aria-pressed=true]{border-color:#fff;opacity:1}
+#lancar{position:absolute;right:16px;bottom:84px;width:92px;height:92px;border-radius:50%;background:#8b4dff}
+#joy{position:absolute;left:16px;bottom:84px;width:110px;height:110px;border-radius:50%;background:#fff2;border:2px solid #fff8}
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:#1c2348dd}
+h1{color:#ffd166;margin:0;font-size:2.4rem}
+#go{background:#8b4dff;font-size:1.2rem;padding:14px 36px}
+/* ===== CONTROLES ADAPTÁVEIS ===== */
+:root{padding-left:env(safe-area-inset-left,0);padding-right:env(safe-area-inset-right,0)}
+#bar{left:8px;right:8px;transform:none;justify-content:center}
+#bar button{flex:1;width:auto;min-width:0;max-width:72px;height:54px;padding:0;font-size:.8rem}
+#joy,#lancar{bottom:76px}
+#menu{overflow:auto;justify-content:safe center;z-index:3}
+#virar{display:none;position:absolute;inset:0;z-index:4;background:#1c2348;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:1.3rem}
+#virar button{margin-top:20px;padding:12px 20px;background:#8b4dff}
+@media (orientation:portrait) and (pointer:coarse){#virar{display:flex}#virar.fechado{display:none}}
+@media (orientation:landscape){#bar{left:150px;right:130px}#joy{bottom:14px}#lancar{bottom:14px;width:88px;height:88px}}
+/* Correção: a tela de orientação não pode bloquear o botão Jogar no celular. */
+#virar{display:none!important;pointer-events:none!important}
+
+#livroBtn{position:absolute;top:58px;right:14px;background:#30204f;border:1px solid #c8a8ff;padding:9px 12px;z-index:2}
+#grimorio{display:none;position:absolute;inset:5%;z-index:5;background:linear-gradient(145deg,#211936f5,#10172bf5);border:2px solid #b99aff;border-radius:18px;padding:14px;overflow:auto;box-shadow:0 12px 50px #000b}
+#grimorio.aberto{display:block}
+#grimorio h2{margin:2px 0 8px;color:#e3caff}
+#fecharLivro{float:right;background:#54366e;padding:8px 12px}
+#listaMagias{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}
+.magiaCard{min-height:74px;text-align:left;padding:9px;background:#29223e;border:1px solid #78619b;border-radius:10px}
+.magiaCard small{display:block;opacity:.8;font-weight:400;margin-top:4px}
+#fusao{border-top:1px solid #8a70a8;padding-top:12px;margin-top:12px}
+#fusao select{max-width:42%;padding:8px;background:#211936;color:white;border:1px solid #a98acb;border-radius:8px}
+#fundir{background:#7543ad;padding:9px 12px}
+#resultadoFusao{min-height:22px;color:#ffe39b;margin-top:8px}
+#bar button{font-size:.72rem}
+@media(max-width:560px){#grimorio{inset:2%;padding:10px}#listaMagias{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="j">
+<div id="hud"><span id="vida"></span><span id="regiao">Vale central</span><span id="pts"></span></div>
+<div id="mira">+</div>
+<div id="joy"></div>
+<button id="lancar">Lançar</button>
+<div id="bar"></div><button id="livroBtn" type="button">📖 Grimório</button><section id="grimorio" aria-label="Grimório"><button id="fecharLivro" type="button">Fechar</button><h2>Grimório do Vale</h2><p>Escolha uma magia para equipar no espaço selecionado. Você pode carregar cinco magias.</p><div id="listaMagias"></div><div id="fusao"><b>Laboratório de combinações</b><p>Combine duas magias para descobrir uma variação especial.</p><select id="fusaoA"></select> + <select id="fusaoB"></select> <button id="fundir" type="button">Combinar</button><div id="resultadoFusao" aria-live="polite"></div></div></section>
+<div id="virar"><b>Vire o celular</b><p>O jogo fica melhor deitado.</p><button id="empe">Jogar em pé mesmo</button></div>
+<div id="menu"><h1>Vale dos Magos</h1><p id="msg">Explore um vale expandido com vila, castelo, florestas, ruínas e cristais mágicos.<br>Toque: círculo esquerdo para andar, arraste para olhar e Lançar para atacar.<br>PC: WASD, mouse arrastando, 1 a 5 e espaço.</p><label>Gráficos <select id="graf"><option value="leve">Leve (sem lag)</option><option value="alto">Bonito</option></select></label><br>
+<button id="go">Jogar</button></div>
+</div>
+<script>
+(function(){
+const urls=[
+ 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+ 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+ 'https://unpkg.com/three@0.128.0/build/three.min.js'
+];
+function showFailure(message){
+ const msg=document.getElementById('msg'),go=document.getElementById('go');
+ if(msg)msg.textContent=message;
+ if(go){go.disabled=true;go.textContent='3D indisponível';go.style.opacity='.55';}
+}
+function start(){
+ try{ iniciarJogo(); }
+ catch(err){ console.error('Falha ao iniciar Vale dos Magos:',err); showFailure('O jogo encontrou um erro ao carregar. Recarregue a página. Detalhe: '+(err&&err.message?err.message:'erro desconhecido')); }
+}
+function load(i){
+ if(i>=urls.length){showFailure('Não foi possível carregar a biblioteca 3D. Verifique a internet e tente novamente.');return;}
+ const script=document.createElement('script');script.src=urls[i];script.onload=start;script.onerror=()=>load(i+1);document.head.appendChild(script);
+}
+function iniciarJogo(){
+const $=i=>document.getElementById(i),j=$('j');
+if(!window.THREE){$('msg').textContent='Não carregou o 3D. Recarregue a página.';}else{
+const T=THREE,cena=new T.Scene();cena.background=new T.Color('#5b6fc4');cena.fog=new T.Fog('#5b6fc4',45,185);
+const cam=new T.PerspectiveCamera(70,1,.1,260);cam.rotation.order='YXZ';cena.add(cam);
+const toque=matchMedia('(pointer:coarse)').matches,retrato=matchMedia('(orientation:portrait) and (pointer:coarse)');
+const r=new T.WebGLRenderer({antialias:!toque,powerPreference:'high-performance'});j.prepend(r.domElement);
+function tex(base,cores,rep,f){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,128,128);
+const w=f?f[0]:4,h=f?f[1]:4;
+for(let i=0;i<260;i++){const x=Math.random()*128,y=Math.random()*128,raio=3+Math.random()*10;g.globalAlpha=.12;g.fillStyle=cores[i%cores.length];
+for(const dx of[-128,0,128])for(const dy of[-128,0,128]){g.beginPath();g.ellipse(x+dx,y+dy,raio*(w>h?2:1),raio*(h>w?2:1),0,0,7);g.fill()}}
+g.globalAlpha=1;
+const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep,rep);return t}
+const mat=(map,cor=0xffffff,luz=0)=>new T.MeshLambertMaterial({map,color:cor,emissive:luz});
+// ===== MATERIAIS =====
+const grama=mat(tex('#4c8f3c',['#5a9e45','#3f7f34','#66a64a'],14)),pedra=mat(tex('#85878c',['#96989c','#6f7278','#7d7a72'],1)),
+tronco=mat(tex('#6b4226',['#4e2e18','#855634'],1,[3,24])),folha=mat(tex('#2f7a4a',['#3f9a5c','#22603a','#7bc96f'],2)),agua=mat(tex('#3aa7d8',['#63c4ea','#2b8cc0'],4,[14,2]),0xffffff,0x113355);
+function add(geo,m,x,y,z,pai=cena){const o=new T.Mesh(geo,m);o.position.set(x,y,z);pai.add(o);return o}
+const hemi=new T.HemisphereLight(0xcfe0ff,0x3a4a22,.8),sol=new T.DirectionalLight(0xffdca0,.9);cena.add(hemi,sol,sol.target);
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;sol.castShadow=true;sol.shadow.mapSize.set(1024,1024);sol.shadow.bias=-.002;
+Object.assign(sol.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:60});
+// ===== TERRENO =====
+const plano=(x,z,cx,cz)=>Math.min(1,Math.max(0,(Math.hypot(x-cx,z-cz)-7)/5));
+const altura=(x,z)=>(.45*Math.sin(x*.17)*Math.cos(z*.14)+.18*Math.sin(x*.41+z*.33))*plano(x,z,-12,-10)*plano(x,z,0,-20);
+const chaoG=new T.PlaneGeometry(220,220,100,100),pc=chaoG.attributes.position,cores=[];
+for(let i=0;i<pc.count;i++){const x=pc.getX(i),z=-pc.getY(i),n=.9+.1*Math.sin(x*.23+Math.sin(z*.17)*2)*Math.cos(z*.29),terra=Math.max(0,1-Math.abs(x-Math.sin(z*.15)*3)/2.2);
+pc.setZ(i,altura(x,z));cores.push(n*(1+terra*.5),n*(1-terra*.2),n*(1-terra*.25))}
+chaoG.computeVertexNormals();
+chaoG.setAttribute('color',new T.Float32BufferAttribute(cores,3));grama.vertexColors=true;
+const chao=add(chaoG,grama,0,0,0);chao.rotation.x=-Math.PI/2;
+add(new T.CircleGeometry(6,32),agua,-12,.02,-10).rotation.x=-Math.PI/2;
+
+// ===== ROCHAS =====
+const mRocha=new T.MeshPhongMaterial({map:pedra.map,color:0xd8d4cc,flatShading:true,shininess:4});
+function rocha3D(x,y,z,sx,sy,sz){const g=new T.IcosahedronGeometry(1,2),p=g.attributes.position;
+for(let i=0;i<p.count;i++){const a=p.getX(i),b=p.getY(i),c=p.getZ(i),n=1+.22*Math.sin(a*3.1+b*2.3+x)*Math.cos(c*2.7+z)+.09*Math.sin(a*7+c*6+b*5);p.setXYZ(i,a*n,b*n,c*n)}
+g.computeVertexNormals();const o=add(g,mRocha,x,y,z);o.scale.set(sx,sy,sz);o.rotation.y=x+z;return o}
+for(let i=0;i<10;i++){const a=i/10*Math.PI*2;rocha3D(Math.cos(a)*8,1,Math.sin(a)*8,.6,1.4+(i%3)*.4,.55)}
+for(let i=0;i<30;i++){const a=i*2.4,d=10+(i*7)%19,t_=.25+(i%5)*.16;rocha3D(Math.cos(a)*d,t_*.3,Math.sin(a)*d,t_*1.3,t_*.8,t_)}
+for(let i=0;i<8;i++)add(new T.ConeGeometry(14,16+i%3*5,5),pedra,Math.cos(i*.8)*55,6,Math.sin(i*.8)*55);
+
+// ===== VEGETAÇÃO =====
+const V3=(x,y,z)=>new T.Vector3(x,y,z),matVeg=new T.MeshLambertMaterial({vertexColors:true});
+function juntar(partes){const p=[],n=[],c=[];for(const [geo,m,cor] of partes){const g=geo.index?geo.toNonIndexed():geo;g.applyMatrix4(m);const a=g.attributes.position,b=g.attributes.normal,k=new T.Color(cor);
+for(let i=0;i<a.count;i++){const sombra=.88+.24*Math.abs(Math.sin(a.getX(i)*5+a.getY(i)*7+a.getZ(i)*3));p.push(a.getX(i),a.getY(i),a.getZ(i));n.push(b.getX(i),b.getY(i),b.getZ(i));c.push(k.r*sombra,k.g*sombra,k.b*sombra)}g.dispose()}
+const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));return g}
+const matriz=(pos,giro=new T.Quaternion(),esc=V3(1,1,1))=>new T.Matrix4().compose(pos,giro,esc);
+function galho(a,b,r0,r1,cor){const d=b.clone().sub(a),q=new T.Quaternion().setFromUnitVectors(V3(0,1,0),d.clone().normalize());return[new T.CylinderGeometry(r1,r0,d.length()*1.08,6,1,true),matriz(a.clone().add(b).multiplyScalar(.5),q),cor]}
+const copa=(x,y,z,raio,cor)=>[new T.IcosahedronGeometry(raio,1),matriz(V3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(x,y,z)),V3(1,.72,1)),cor];
+function arvore(cores,giro){const t=[V3(0,0,0),V3(.18,1,-.08),V3(-.1,2,.12),V3(.1,3,0),V3(0,3.9,.05)],raios=[.46,.32,.25,.18,.08],p=[];
+for(let i=0;i<4;i++)p.push(galho(t[i],t[i+1],raios[i],raios[i+1],'#6b4a32'));
+for(let i=0;i<5;i++){const a=i*2.4+giro,base=t[1+i%3],ponta=V3(Math.cos(a)*(1.5-i*.12),base.y+.9,Math.sin(a)*(1.5-i*.12));p.push(galho(base,ponta,.14,.05,'#5d3f2a'),copa(ponta.x,ponta.y+.2,ponta.z,.95-i*.06,cores[i%3]))}
+p.push(copa(0,4.2,0,1.25,cores[1]),copa(.5,3.6,.6,.8,cores[2]));return juntar(p)}
+const moitas=(geo,lista)=>{const m=new T.InstancedMesh(geo,matVeg,lista.length),o=new T.Object3D();lista.forEach(([x,z,e],i)=>{o.position.set(x,altura(x,z),z);o.scale.setScalar(e);o.rotation.y=i*2.1;o.updateMatrix();m.setMatrixAt(i,o.matrix)});m.frustumCulled=false;cena.add(m);return m};
+const locais=[[],[],[]];
+for(let i=0;i<60;i++){const a=i/60*Math.PI*2,d=i<36?31:13+Math.random()*15,x=Math.cos(a*(i<36?1.67:7))*d,z=Math.sin(a*(i<36?1.67:7))*d;if(Math.hypot(x+12,z+10)>=7)locais[i%3].push([x,z,.8+Math.random()*.5])}
+[['#2f7d3c','#479a45','#69ad4a'],['#1f6b52','#2e8663','#4aa172'],['#b5642a','#d08a34','#8e4a2c']].forEach((c,i)=>moitas(arvore(c,i*1.3),locais[i]));
+const sorteio=(n,min,max,e)=>Array.from({length:n},()=>{for(;;){const a=Math.random()*7,d=min+Math.random()*(max-min),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x+12,z+10)>6.5)return[x,z,e*(.7+Math.random()*.7)]}});
+moitas(juntar([copa(0,.3,0,.5,'#3d8a3a'),copa(.4,.2,.1,.35,'#54a345'),copa(-.35,.22,-.15,.38,'#2f7433')]),sorteio(45,7,29,1));
+for(const cor of['#e9a7ff','#ffe07a','#9fd8ff']){const p=[];for(let i=0;i<5;i++){const x=Math.cos(i*2.4)*.3,z=Math.sin(i*2.4)*.3,h=.3+i*.04;p.push(galho(V3(x,0,z),V3(x,h,z),.015,.01,'#3f7f34'),[new T.OctahedronGeometry(.07),matriz(V3(x,h,z)),cor])}moitas(juntar(p),sorteio(35,4,26,1))}
+moitas(juntar([galho(V3(0,0,0),V3(0,.4,0),.11,.08,'#eadfc4'),[new T.SphereGeometry(.3,10,5,0,7,0,1.6),matriz(V3(0,.36,0)),'#c8413b'],galho(V3(.3,0,.1),V3(.3,.22,.1),.06,.05,'#eadfc4'),[new T.SphereGeometry(.16,8,4,0,7,0,1.6),matriz(V3(.3,.2,.1)),'#d9574a']]),sorteio(24,6,28,1));
+
+
+// Materiais compartilhados declarados antes das construções que os utilizam.
+const cristal=new T.MeshPhongMaterial({color:0x7df9ff,emissive:0x1a8a99,transparent:true,opacity:.85,shininess:100});
+const telhado=mat(tex('#5a3a8a',['#46296e','#7450ab'],2,[14,6]));
+
+// ===== EXPANSÃO DO MUNDO: FLORESTAS, VILAS, CASTELO E RIO =====
+// As novas áreas usam geometria low-poly e instanciamento para reduzir draw calls.
+const florestaVerde=arvore(['#245f3d','#347e48','#579b50'],.4);
+const florestaEscura=arvore(['#174b3d','#23624c','#39805c'],1.2);
+const florestaDourada=arvore(['#a65b27','#c27a32','#e0a34a'],2.1);
+moitas(florestaVerde,sorteio(115,34,88,1.15));
+moitas(florestaEscura,sorteio(85,38,92,1.35));
+moitas(florestaDourada,sorteio(65,42,94,1.05));
+
+// Montanhas distantes em camadas para criar um horizonte mais amplo.
+const montanhas=[];
+for(let i=0;i<34;i++){
+  const a=i/34*Math.PI*2, d=103+(i%4)*8, h=18+(i%7)*5, w=9+(i%5)*3;
+  const x=Math.cos(a)*d,z=Math.sin(a)*d;
+  const m=add(new T.ConeGeometry(w,h,5+(i%3),1),pedra,x,altura(x,z)+h*.48,z);
+  m.rotation.y=a*.7;
+  montanhas.push(m);
+}
+// Picos nevados nas montanhas do norte.
+const neve=new T.MeshLambertMaterial({color:0xdcecff,flatShading:true});
+for(let i=0;i<9;i++){
+  const x=-65+i*16,z=-94-(i%3)*5,h=22+(i%4)*5;
+  add(new T.ConeGeometry(7,h*.28,5),neve,x,altura(x,z)+h*.9,z);
+}
+
+// Rio sinuoso, com superfície azul e reflexos estilizados.
+const cursoRio=new T.CatmullRomCurve3([
+  V3(-78,.22,-30),V3(-55,.22,-22),V3(-36,.22,-28),V3(-15,.22,-18),
+  V3(5,.22,-25),V3(27,.22,-16),V3(49,.22,-25),V3(75,.22,-12)
+]);
+const rio=add(new T.TubeGeometry(cursoRio,90,2.15,8,false),
+  new T.MeshPhongMaterial({color:0x35b9df,emissive:0x07394c,shininess:95,transparent:true,opacity:.9}),0,0,0);
+rio.scale.y=.22;
+const brilhoRio=add(new T.TubeGeometry(cursoRio,90,.13,5,false),
+  new T.MeshBasicMaterial({color:0xa6f0ff,transparent:true,opacity:.48}),0,.27,0);
+brilhoRio.scale.y=.25;
+
+// Estradas de terra conectando os pontos de interesse.
+const estradaMat=new T.MeshLambertMaterial({color:0x8b7650});
+function estrada(pontos,largura=2.3){
+  const curva=new T.CatmullRomCurve3(pontos.map(([x,z])=>V3(x,altura(x,z)+.035,z)));
+  const mesh=add(new T.TubeGeometry(curva,Math.max(30,pontos.length*12),largura,6,false),estradaMat,0,0,0);
+  mesh.scale.y=.18; return mesh;
+}
+estrada([[-5,8],[-13,18],[-28,27],[-42,34],[-58,42]],2.1);
+estrada([[5,5],[18,12],[29,28],[42,40],[57,52]],2.4);
+estrada([[-4,-5],[8,-17],[22,-31],[34,-48],[45,-63]],2.0);
+
+// Construções medievais simples, mas com silhuetas variadas.
+const parede=new T.MeshLambertMaterial({color:0xb7a58a,flatShading:true});
+const madeira=new T.MeshLambertMaterial({color:0x68452e});
+const telhaNova=new T.MeshLambertMaterial({color:0x713f65,flatShading:true});
+const janela=new T.MeshBasicMaterial({color:0xffd47a});
+function casa(x,z,escala=1,cor=0x713f65){
+  const base=altura(x,z);
+  const corpo=add(new T.BoxGeometry(4*escala,2.7*escala,3.5*escala),parede,x,base+1.35*escala,z);
+  corpo.castShadow=true;
+  const teto=add(new T.ConeGeometry(3.1*escala,2.1*escala,4),new T.MeshLambertMaterial({color:cor,flatShading:true}),x,base+3.65*escala,z);
+  teto.rotation.y=Math.PI/4;
+  add(new T.BoxGeometry(.85*escala,1.55*escala,.12),madeira,x,base+.78*escala,z+1.78*escala);
+  for(const lado of [-1,1]){
+    const w=add(new T.BoxGeometry(.48*escala,.55*escala,.1),janela,x+lado*1.15*escala,base+1.7*escala,z+1.78*escala);
+  }
+}
+function torre(x,z,escala=1){
+  const y=altura(x,z);
+  add(new T.CylinderGeometry(1.8*escala,2.2*escala,6*escala,8),parede,x,y+3*escala,z);
+  add(new T.ConeGeometry(2.5*escala,3.2*escala,8),telhado,x,y+7.4*escala,z);
+  add(new T.BoxGeometry(.65*escala,1.2*escala,.12),janela,x,y+3.6*escala,z+2.02*escala);
+}
+// Vila do vale.
+for(const [x,z,e] of [[-43,37,1.1],[-50,42,.9],[-36,46,.85],[-47,52,1],[-30,39,.8],[ -56,32,.8]]){
+  casa(x,z,e,0x7b4a42);
+}
+torre(-45,46,1.25);
+// Castelo distante, com muralhas e quatro torres.
+const castX=48,castZ=-67,castY=altura(castX,castZ);
+add(new T.BoxGeometry(19,8,15),parede,castX,castY+4,castZ);
+add(new T.BoxGeometry(25,1.1,21),pedra,castX,castY+8.1,castZ);
+for(const [dx,dz] of [[-10,-8],[10,-8],[-10,8],[10,8]]) torre(castX+dx,castZ+dz,1.05);
+add(new T.ConeGeometry(4.8,6,8),telhado,castX,castY+12,castZ);
+add(new T.BoxGeometry(2.2,4,.25),madeira,castX,castY+2,castZ+7.65);
+// Ruínas antigas no lado leste.
+for(let i=0;i<7;i++){
+  const a=i/7*Math.PI*2,x=68+Math.cos(a)*10,z=28+Math.sin(a)*10,y=altura(x,z);
+  const col=add(new T.BoxGeometry(1.4,5+(i%3),1.5),pedra,x,y+2.5+(i%3)*.5,z);
+  col.rotation.z=(i%2?.08:-.06);
+}
+add(new T.TorusGeometry(5,.35,7,12),telhado,68,altura(68,28)+5,28).rotation.x=Math.PI/2;
+// Monólitos/cristais que marcam a região mágica.
+for(let i=0;i<18;i++){
+  const a=i*2.399,d=53+(i%4)*5,x=-Math.cos(a)*d,z=-Math.sin(a)*d,y=altura(x,z);
+  const c=add(new T.OctahedronGeometry(.7+(i%3)*.25),cristal,x,y+1.2,z);
+  c.scale.y=2.6;c.rotation.y=a;
+}
+// Pequenas ilhas flutuantes no horizonte.
+for(let i=0;i<5;i++){
+  const x=-72+i*35,z=-78-(i%2)*18,y=25+(i%3)*7;
+  const ilha=add(new T.DodecahedronGeometry(5,1),pedra,x,y,z);
+  ilha.scale.set(1.5,.55,1.1);
+  add(new T.ConeGeometry(1.8,7,6),cristal,x,y-5,z).rotation.z=Math.PI;
+}
+// Luzes quentes nas vilas e no castelo.
+for(const [x,z] of [[-43,37],[-50,42],[-36,46],[-47,52],[castX,castZ]]){
+  const lamp=new T.PointLight(0xffb85c,.8,13);lamp.position.set(x,altura(x,z)+4,z);cena.add(lamp);
+}
+
+// ===== CAPIM =====
+function touceira(){const v=[],c=[];for(let f=0;f<5;f++){const a=f*2.4,bx=Math.cos(a)*.12*(f%3),bz=Math.sin(a)*.12*(f%3),h=.28+(f%4)*.07;
+const pt=(t,lado)=>{const curva=t*t*.2,l=.025*(1-t)*lado;return[bx+Math.cos(a)*curva-Math.sin(a)*l,h*t,bz+Math.sin(a)*curva+Math.cos(a)*l]};
+for(let n=0;n<3;n++){const t0=n/3,t1=(n+1)/3;for(const [t,l] of[[t0,-1],[t0,1],[t1,1],[t0,-1],[t1,1],[t1,-1]]){v.push(...pt(t,l));c.push(.22+t*.3,.42+t*.36,.16+t*.14)}}}
+const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+g.setAttribute('normal',new T.Float32BufferAttribute(v.map((_,i)=>i%3===1?1:0),3));return g}
+const tufos=new T.InstancedMesh(touceira(),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),1400),aux=new T.Object3D();
+for(let i=0;i<1400;i++){const a=Math.random()*7,d=2+Math.sqrt(Math.random())*27;let x=Math.cos(a)*d,z=Math.sin(a)*d;const lago=Math.hypot(x+12,z+10)<6.3;
+aux.position.set(x,altura(x,z),z);aux.scale.setScalar(lago?0:.6+Math.random()*.7);aux.rotation.y=Math.random()*7;aux.updateMatrix();tufos.setMatrixAt(i,aux.matrix)}tufos.frustumCulled=false;cena.add(tufos);
+for(const [x,z] of[[-18,14],[19,-15]]){add(new T.CylinderGeometry(2,2.3,7,10),pedra,x,3.5,z);add(new T.ConeGeometry(2.8,3.5,10),telhado,x,8.7,z);add(new T.BoxGeometry(.7,1,.2),new T.MeshBasicMaterial({color:0xffc45e}),x,4.5,z+(z>0?-2.15:2.15))}
+for(const [x,z] of[[-18,14],[19,-15]]){const fr=z>0?-1:1,escuro=new T.MeshLambertMaterial({color:0x4a2f1c});add(new T.BoxGeometry(1.1,1.8,.3),escuro,x,.9,z+fr*2.22);for(let i=0;i<10;i++){const a=i*.628;add(new T.BoxGeometry(.6,.6,.5),pedra,x+Math.cos(a)*2.15,7.1,z+Math.sin(a)*2.15).rotation.y=-a}}
+for(const x of[-3,3])for(let n=0;n<4;n++)rocha3D(x,.6+n*1.25,-20,.8,.8,.75);for(let x=-3;x<=3;x+=1.5)rocha3D(x,5.5,-20,1.05,.6,.7);
+
+for(let i=0;i<14;i++){const a=i*2.4,d=9+i*1.4;add(new T.OctahedronGeometry(.35),cristal,Math.cos(a)*d,.5,Math.sin(a)*d).scale.y=2}
+for(const o of cena.children)if(o.isMesh&&o!==chao&&o!==tufos)o.position.y+=altura(o.position.x,o.position.z);
+cena.traverse(o=>{if(o.isMesh&&!o.material.isMeshBasicMaterial){o.castShadow=o!==chao&&o!==tufos;o.receiveShadow=true}});
+// ===== EFEITOS E DIA/NOITE =====
+function nuvem(n,cor,tam,alt){const v=[];for(let i=0;i<n;i++)v.push(Math.random()*180-90,Math.random()*alt,Math.random()*180-90);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));const p=new T.Points(g,new T.PointsMaterial({color:cor,size:tam,transparent:true,depthWrite:false}));cena.add(p);return p}
+const folhas=nuvem(140,0xffa84a,.16,9),magicas=nuvem(160,0xc9a0ff,.09,5),poeira=nuvem(200,0xfff1d0,.04,4),estrelas=nuvem(300,0xffffff,.5,40);estrelas.position.y=25;estrelas.material.fog=false;
+const luzes=[0].map(()=>{const l=new T.PointLight(0xffffff,0,12);cena.add(l);return l});let vez=0,parts=[];
+function clarao(p,cor,f){const l=luzes[vez++%1];l.position.copy(p);l.color.set(cor);l.intensity=f}
+const mats={},brilho=c=>mats[c]||(mats[c]=new T.MeshBasicMaterial({color:c,transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false}));
+const gP=new T.OctahedronGeometry(1),gR=new T.DodecahedronGeometry(1),rocha=mat(tex('#7a6248',['#5c4835','#9c8263'],1));
+function solta(p,m,tam,v,vida,g=0){if(parts.length>(leve?70:200))return;const o=add(gP,m,0,0,0);if(m===rocha)o.geometry=gR;o.position.copy(p);o.scale.setScalar(tam);parts.push({o,v,vida,max:vida,tam,g})}
+const azar=e=>new T.Vector3((Math.random()-.5)*e,(Math.random()-.5)*e,(Math.random()-.5)*e);
+const fendaC=document.createElement('canvas');fendaC.width=fendaC.height=128;{const g=fendaC.getContext('2d');g.strokeStyle='#1d120a';for(let i=0;i<9;i++){let x=64,y=64;const a=i*.7;g.lineWidth=4;g.beginPath();g.moveTo(x,y);for(let k=0;k<5;k++){x+=Math.cos(a)*11+Math.random()*10-5;y+=Math.sin(a)*11+Math.random()*10-5;g.lineTo(x,y)}g.stroke()}}
+const fendaT=new T.CanvasTexture(fendaC);let fendas=[];
+function impacto(p,tipo){const c=[0xff6a2a,0x9ee8ff,0xd2a8ff,0,0xc9a878][tipo];clarao(p,c,3);
+for(let i=0;i<22;i++){const v=azar(9);v.y=Math.abs(v.y);solta(p,tipo===4&&i%2?rocha:brilho(c),.05+Math.random()*.12,v,.6,tipo===2?0:9)}
+if(tipo===4){const m=add(new T.PlaneGeometry(6,6),new T.MeshBasicMaterial({map:fendaT,transparent:true,depthWrite:false}),p.x,.04,p.z);m.rotation.x=-Math.PI/2;m.position.y=altura(p.x,p.z)+.08;fendas.push({m,vida:4})}}
+function raio(a,b){const v=[a.clone()];for(let i=1;i<8;i++)v.push(a.clone().lerp(b,i/8).add(azar(.5)));v.push(b.clone());const l=new T.Line(new T.BufferGeometry().setFromPoints(v),new T.LineBasicMaterial({color:0xe6ccff}));cena.add(l);parts.push({o:l,v:azar(0),vida:.07,max:.07,g:0,linha:1})}
+function efeitos(dt,now){const k=(Math.cos(now/1000*Math.PI/45)+1)/2;
+cena.background.set(0x0c1030).lerp(new T.Color(0x86a9e0),k);cena.fog.color.copy(cena.background);hemi.intensity=.35+.35*k;sol.intensity=.25+.5*k;sol.color.set(0x8fa8ff).lerp(new T.Color(0xffdca0),k);estrelas.material.opacity=1-k;cristal.emissiveIntensity=2-1.5*k;
+sol.position.set(cam.position.x+8,16,cam.position.z+6);sol.target.position.set(cam.position.x,0,cam.position.z);
+for(const [n,vy,vx] of[[folhas,-.8,.6],[magicas,.4,0],[poeira,-.1,.3]]){const a=n.geometry.attributes.position;for(let i=0;i<a.count;i++){let y=a.getY(i)+vy*dt,x=a.getX(i)+(vx+Math.sin(now/700+i)*.4)*dt;if(y<0)y=6;if(y>7)y=0;if(x>90)x=-90;a.setY(i,y);a.setX(i,x)}a.needsUpdate=true}
+for(const l of luzes)l.intensity*=Math.max(0,1-dt*7);
+parts=parts.filter(q=>{q.vida-=dt;q.v.y-=q.g*dt;q.o.position.addScaledVector(q.v,dt);if(!q.linha)q.o.scale.setScalar(q.tam*Math.max(.05,q.vida/q.max));if(q.vida>0)return true;cena.remove(q.o);if(q.linha){q.o.geometry.dispose();q.o.material.dispose()}return false});
+fendas=fendas.filter(x=>{x.vida-=dt;x.m.material.opacity=Math.min(1,x.vida);if(x.vida>0)return true;cena.remove(x.m);x.m.geometry.dispose();x.m.material.dispose();return false})}
+// ===== CAJADO =====
+const cajado=new T.Group();cajado.scale.setScalar(.5);cam.add(cajado);
+add(new T.CylinderGeometry(.035,.05,1.1,8),tronco,0,0,0,cajado);
+const gema=add(new T.OctahedronGeometry(.12),new T.MeshBasicMaterial(),0,.66,0,cajado);
+add(new T.TorusGeometry(.14,.025,8,20),mat(null,0xffd166,0x553300),0,.66,0,cajado);
+cajado.rotation.set(-.45,0,.12);const luzCajado=new T.PointLight(0xff6a2a,.35,6);luzCajado.position.set(.4,0,-1.2);
+// ===== MAGIAS E JOGO =====
+/* nome, cor, espera(s), dano */
+const catalogo=[
+['Fogo',0xff6a2a,.5,2,0,'Projétil flamejante'],['Gelo',0x55d8ff,.4,1,1,'Rajada congelante'],['Raio',0xb36bff,1.1,4,2,'Descarga veloz'],['Cura',0x4ddb6a,4,0,3,'Recupera vida'],['Terra',0xc09050,.9,3,4,'Fragmento de rocha'],
+['Explosão Solar',0xffb52e,1.4,5,0,'Impacto de fogo ampliado'],['Nevasca',0x9beaff,1.5,3,1,'Gelo intenso'],['Tempestade',0x8c65ff,1.6,5,2,'Raio concentrado'],['Vinha Viva',0x68c96a,2.2,2,3,'Restauração natural'],['Meteorito',0xb8784b,2,5,4,'Pedra incandescente'],
+['Chama Azul',0x4bcfff,.8,3,0,'Fogo arcano'],['Lança Glacial',0x8cecff,.7,2,1,'Estilhaço de gelo'],['Trovão',0xe5d7ff,1.3,4,2,'Golpe elétrico'],['Escudo Verde',0x66e6a2,5,0,3,'Cura protetora'],['Terremoto',0x9b7550,2.4,4,4,'Pulso de pedra'],
+['Rasengan Arcano',0x4aaeff,1.1,4,2,'Orbe de energia inspirado em anime'],['Chidori',0x9fcaff,1.0,5,2,'Investida elétrica inspirada em anime'],['Getsuga',0x5266dc,1.5,5,2,'Corte de energia inspirado em anime'],['Hakai',0xb68cff,2.5,6,2,'Onda de energia fictícia'],['Ki Explosivo',0xffd45a,1.2,4,0,'Explosão de energia inspirada em anime'],
+['Respiração Solar',0xff8a32,1.4,4,0,'Chama em arco inspirada em anime'],['Punho de Gelo',0x75e5ff,.8,3,1,'Golpe congelante inspirado em anime'],['Corte Relâmpago',0xe0d4ff,1.1,4,2,'Corte elétrico inspirado em anime'],['Chamas Negras',0x8c4a9e,1.8,5,0,'Fogo sombrio fictício'],['Esfera Espiritual',0x7af0d0,1.3,4,3,'Energia restauradora fictícia'],
+['Luz Estelar',0xfff2a1,1.6,4,0,'Raio luminoso'],['Vórtice',0x7e9dff,1.8,4,2,'Rajada giratória'],['Prisão de Cristal',0x7df9ff,1.7,3,1,'Aprisionamento de gelo'],['Pulso Vital',0x83ff91,3.5,0,3,'Recuperação intensa'],['Colosso',0x9b7656,2.8,6,4,'Golpe de pedra poderoso']
+];
+let MAGIAS=catalogo.slice(0,5);
+let sel=0,on=false,vida,pts,inimigos=[],tiros=[],spawn,espera=0,recuo=0,ax=0,az=0,dJoy=null,dOlho=null,ux,uy,t=0;const tec={};
+const emPe=()=>false; // A tela de orientação está desativada; o jogo também funciona em pé.
+$('empe').onclick=()=>$('virar').classList.add('fechado');
+let leve=true;
+function qualidade(v){leve=v==='leve';r.setPixelRatio(Math.min(devicePixelRatio,leve?1:1.5));r.shadowMap.enabled=!leve;sol.castShadow=!leve;tufos.count=leve?500:1400;
+cena.traverse(o=>{if(o.material)o.material.needsUpdate=true});r.setSize(j.clientWidth,j.clientHeight)}
+$('graf').value=toque?'leve':'alto';$('graf').onchange=()=>qualidade($('graf').value);qualidade($('graf').value);
+function escolher(i){sel=i;gema.material.color.set(MAGIAS[i][1]);luzCajado.color.set(MAGIAS[i][1]);[...$('bar').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i))}
+function desenharBarra(){ $('bar').innerHTML=''; MAGIAS.forEach((m,i)=>{const b=document.createElement('button');b.textContent=(i+1)+' '+m[0];b.title=m[5]||m[0];b.style.background='#'+new T.Color(m[1]).multiplyScalar(.6).getHexString();b.addEventListener('pointerdown',e=>{e.stopPropagation();escolher(i)});$('bar').append(b)});escolher(Math.min(sel,MAGIAS.length-1));}
+desenharBarra();
+const livro=$('grimorio'),lista=$('listaMagias'),aF=$('fusaoA'),bF=$('fusaoB');
+function abrirLivro(){livro.classList.add('aberto');lista.innerHTML='';catalogo.forEach((m,i)=>{const b=document.createElement('button');b.className='magiaCard';b.innerHTML='<b style="color:#'+new T.Color(m[1]).getHexString()+'">'+m[0]+'</b><small>'+m[5]+'</small><small>Dano: '+m[3]+' · Recarga: '+m[2]+'s</small>';b.addEventListener('click',()=>{MAGIAS[sel]=m;desenharBarra();$('resultadoFusao').textContent=m[0]+' equipada no espaço '+(sel+1)+'.';});lista.append(b)});
+[aF,bF].forEach(s=>{s.innerHTML='';catalogo.forEach((m,i)=>{const o=document.createElement('option');o.value=i;o.textContent=m[0];s.append(o)})});}
+$('livroBtn').addEventListener('click',e=>{e.stopPropagation();abrirLivro()});
+$('fecharLivro').addEventListener('click',()=>livro.classList.remove('aberto'));
+$('fundir').addEventListener('click',()=>{const x=catalogo[+aF.value],y=catalogo[+bF.value],out=$('resultadoFusao');if(x===y){out.textContent='Escolha duas magias diferentes.';return;}const nomes=[x[0],y[0]].sort();const nome=nomes.join(' + ');const cor=new T.Color(x[1]).lerp(new T.Color(y[1]),.5).getHex();const efeito=x[4]===3&&y[4]===3?3:(x[4]===4||y[4]===4?4:(x[4]===1||y[4]===1?1:(x[4]===2||y[4]===2?2:0)));const nova=[nome,cor,Math.max(x[2],y[2])+0.35,Math.min(8,x[3]+y[3]),efeito,'Criação descoberta no laboratório'];const idx=catalogo.findIndex(m=>m[0]===nome);if(idx<0)catalogo.push(nova);MAGIAS[sel]=nova;desenharBarra();out.textContent='Nova combinação criada e equipada: '+nome+'.';});
+$('bar').addEventListener('pointerdown',e=>e.stopPropagation());
+$('grimorio').addEventListener('pointerdown',e=>e.stopPropagation());
+function hud(){$('vida').textContent='Vida: '+Math.max(0,vida);$('pts').textContent='Pontos: '+pts}
+function atualizarRegiao(x,z){
+ const nome=Math.hypot(x+45,z-43)<24?'Vila das Colinas':
+   Math.hypot(x-48,z+67)<27?'Castelo Antigo':
+   Math.hypot(x-68,z-28)<24?'Ruínas Esquecidas':
+   Math.hypot(x+60,z+60)<30?'Bosque Cristalino':
+   Math.hypot(x,z+85)<28?'Montanhas do Norte':
+   Math.hypot(x,z)<30?'Vale Central':'Terras Selvagens';
+ $('regiao').textContent=nome;
+}
+const esfera=new T.SphereGeometry(1,12,10),basico=c=>new T.MeshBasicMaterial({color:c});
+function lancar(){if(!on||espera>0)return;const magia=MAGIAS[sel],[,cor,cd,dano,tipo]=magia;espera=cd;recuo=1;
+if(tipo===3){vida=Math.min(100,vida+(magia[0]==='Pulso Vital'?55:30));hud();for(let i=0;i<12;i++){const o=add(esfera,basico(cor),cam.position.x+Math.random()*3-1.5,.2,cam.position.z+Math.random()*3-1.5);o.scale.setScalar(.08);tiros.push({o,v:new T.Vector3(0,3,0),vida:.8,dano:0})}return}
+const dir=new T.Vector3();cam.getWorldDirection(dir);const o=add(esfera,basico(cor),0,0,0);o.position.copy(cam.position).addScaledVector(dir,.8);o.position.y-=.15;
+o.scale.setScalar(tipo===2?.15:.25);if(tipo===1){o.geometry=gP;o.scale.set(.2,.2,.5);o.lookAt(o.position.clone().add(dir))}if(sel===4){o.geometry=gR;o.material=rocha;o.scale.setScalar(.45);o.castShadow=true}tiros.push({o,v:dir.multiplyScalar(tipo===2?55:tipo===4?17:22),vida:2,dano,tipo})}
+const gosma=tex('#c04fd0',['#d977e6','#9a35aa'],2),olho=basico(0xffffff),pupila=basico(0x111111);
+function criar(){const m=mat(gosma),o=add(new T.SphereGeometry(.8,16,12),m,0,.6,0),a=Math.random()*7;o.position.set(Math.cos(a)*24,.6,Math.sin(a)*24);o.scale.y=.75;
+for(const x of[-.28,.28]){add(esfera,olho,x,.25,.68,o).scale.setScalar(.17);add(esfera,pupila,x,.25,.84,o).scale.setScalar(.08)}o.castShadow=true;inimigos.push({o,m,hp:4,gelo:0})}
+j.addEventListener('pointerdown',e=>{if(e.target===r.domElement&&dOlho===null){dOlho=e.pointerId;ux=e.clientX;uy=e.clientY}});
+function alavanca(e){const b=$('joy').getBoundingClientRect(),x=(e.clientX-b.left-55)/45,y=(e.clientY-b.top-55)/45,m=Math.max(1,Math.hypot(x,y));ax=x/m;az=y/m}
+$('joy').addEventListener('pointerdown',e=>{e.preventDefault();dJoy=e.pointerId;alavanca(e)});
+$('joy').addEventListener('contextmenu',e=>e.preventDefault());
+$('lancar').addEventListener('pointerdown',e=>{e.preventDefault();lancar()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){dJoy=dOlho=null;ax=az=0;for(const k in tec)tec[k]=false;}});
+addEventListener('pointermove',e=>{if(e.pointerId===dJoy)alavanca(e);if(e.pointerId===dOlho){cam.rotation.y-=(e.clientX-ux)*.006;cam.rotation.x=Math.max(-1,Math.min(1,cam.rotation.x-(e.clientY-uy)*.005));ux=e.clientX;uy=e.clientY}});
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{if(e.pointerId===dJoy){dJoy=null;ax=az=0}if(e.pointerId===dOlho)dOlho=null}));
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();tec[k]=true;if(k>='1'&&k<='5')escolher(k-1);if(k===' '){e.preventDefault();lancar()}});addEventListener('keyup',e=>tec[e.key.toLowerCase()]=false);
+$('go').onclick=e=>{if(on)return;e.target.blur();inimigos.forEach(i=>cena.remove(i.o));tiros.forEach(s=>cena.remove(s.o));inimigos=[];tiros=[];parts.forEach(q=>cena.remove(q.o));parts=[];fendas.forEach(x=>cena.remove(x.m));fendas=[];vida=100;pts=0;spawn=1;cam.position.set(0,1.7,5);cam.rotation.set(0,0,0);on=true;hud();$('menu').style.display='none';$('go').textContent='Jogando';};
+function size(){r.setSize(j.clientWidth,j.clientHeight);cam.aspect=j.clientWidth/j.clientHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();cam.position.set(0,1.7,5);
+(function loop(now=0){requestAnimationFrame(loop);const dt=Math.min((now-t)/1000,.05);t=now;
+if(on&&!emPe()&&!livro.classList.contains('aberto')){espera-=dt;$('lancar').style.opacity=espera>0?.45:1;
+const mx=ax+(tec.d?1:0)-(tec.a?1:0),mz=az+(tec.s?1:0)-(tec.w?1:0),s=Math.sin(cam.rotation.y),c=Math.cos(cam.rotation.y),p=cam.position;
+p.x+=(mx*c+mz*s)*6*dt;p.z+=(mz*c-mx*s)*6*dt;const d=Math.hypot(p.x,p.z);if(d>98){p.x*=98/d;p.z*=98/d}p.y=1.7+altura(p.x,p.z);atualizarRegiao(p.x,p.z);
+spawn-=dt;if(spawn<=0&&inimigos.length<8){criar();spawn=Math.max(1,3-pts*.05)}
+for(const i of inimigos){i.gelo-=dt;const dx=p.x-i.o.position.x,dz=p.z-i.o.position.z,l=Math.hypot(dx,dz)||1,v=(i.gelo>0?.7:2.4)*dt;
+i.m.color.set(i.gelo>0?0x66ddff:0xffffff);i.o.rotation.y=Math.atan2(dx,dz);i.o.position.y=.6+altura(i.o.position.x,i.o.position.z)+Math.abs(Math.sin(now/200+i.o.id))*.4;
+if(l>1.3){i.o.position.x+=dx/l*v;i.o.position.z+=dz/l*v}else{vida-=10;i.o.position.x-=dx/l*3;i.o.position.z-=dz/l*3;hud()}}
+tiros=tiros.filter(s=>{s.vida-=dt;const passos=s.dano?4:1;for(let k=0;k<passos;k++){s.o.position.addScaledVector(s.v,dt/passos);
+if(s.dano&&k===0){const q=s.o.position,t_=s.tipo;clarao(q,MAGIAS[t_][1],1.6);
+if(t_===0)for(let n=0;n<3;n++){const v=azar(1.5);v.y+=1.2;solta(q,brilho([0xff3b10,0xff8a20,0xffd050][n]),.2,v,.35)}
+if(t_===1){solta(q,brilho(0x9ee8ff),.08,azar(1.5),.45);s.o.rotation.z+=.2}
+if(t_===2)raio(gema.getWorldPosition(new T.Vector3()),q);
+if(t_===4){s.v.y-=3*dt;s.o.rotation.x+=.15;solta(q,rocha,.09,azar(2),.4,6)}}
+if(s.dano){const i=inimigos.find(i=>i.o.position.distanceTo(s.o.position)<1.1);if(i){const alvos=s.tipo===0||s.tipo===4?inimigos.filter(a=>a.o.position.distanceTo(s.o.position)<3):[i];
+for(const a of alvos){a.hp-=s.dano;if(s.tipo===1)a.gelo=3;if(a.hp<=0){cena.remove(a.o);inimigos.splice(inimigos.indexOf(a),1);pts++;hud()}}impacto(s.o.position,s.tipo);s.vida=0;break}}}
+if(s.vida>0&&s.o.position.y>altura(s.o.position.x,s.o.position.z))return true;if(s.dano&&s.o.position.y<=altura(s.o.position.x,s.o.position.z))impacto(s.o.position,s.tipo);cena.remove(s.o);return false});
+if(vida<=0){on=false;$('msg').textContent='As gosmas venceram! Você derrotou '+pts+'.';$('go').textContent='Jogar de novo';$('menu').style.display='flex'}}
+recuo=Math.max(0,recuo-dt*4);cajado.position.set(Math.min(.8,.55*cam.aspect),-.52+recuo*.05,-1-recuo*.12);gema.rotation.y+=dt*3;
+efeitos(dt,now);r.render(cena,cam)})();
+}
+}
+window.addEventListener('error',e=>{console.error(e.error||e.message);});
+load(0);
+})();
+</script>
+</body>
+</html>
